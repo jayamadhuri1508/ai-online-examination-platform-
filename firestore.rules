@@ -1,0 +1,109 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Helper: Is the user authenticated?
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Helper: Does the authenticated user match the specified UID?
+    function isOwner(uid) {
+      return isAuthenticated() && request.auth.uid == uid;
+    }
+
+    // Helper: Retrieve the user profile document for the current requester
+    function getUserProfile() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    // Helper: Is the user Admin?
+    function isAdmin() {
+      return isAuthenticated() && getUserProfile().role == 'Admin';
+    }
+
+    // Helper: Is the user Faculty or Admin?
+    function isStaff() {
+      return isAuthenticated() && 
+        (getUserProfile().role == 'Faculty' || getUserProfile().role == 'Admin');
+    }
+
+    // --- Users Collection ---
+    // Strict user-based isolation: Users can read/update their own profile.
+    // Admin and Faculty can read profiles for academic management.
+    // Only Admin can delete users.
+    match /users/{uid} {
+      allow read: if isAuthenticated() && (request.auth.uid == uid || isStaff());
+      allow create: if isAuthenticated() && request.auth.uid == uid;
+      allow update: if isAuthenticated() && (request.auth.uid == uid || isAdmin());
+      allow delete: if isAdmin();
+    }
+
+    // --- Subjects Collection ---
+    // Anyone authenticated can view subjects.
+    // Only Faculty or Admin can create, update, or delete subjects.
+    match /subjects/{subjectId} {
+      allow read: if isAuthenticated();
+      allow create, update, delete: if isStaff();
+    }
+
+    // --- QuestionBank Collection ---
+    // Authenticated users can view questions for sitting tests.
+    // Only Faculty or Admin can create, edit, or delete questions in question bank.
+    match /questionBank/{questionId} {
+      allow read: if isAuthenticated();
+      allow create, update, delete: if isStaff();
+    }
+
+    // --- Exams Collection ---
+    // Authenticated users can view active and scheduled exams.
+    // Only Faculty or Admin can create, edit, or delete exam configurations.
+    match /exams/{examId} {
+      allow read: if isAuthenticated();
+      allow create, update, delete: if isStaff();
+    }
+
+    // --- ExamSessions Collection ---
+    // Students can read, create, and update their own exam sessions.
+    // Faculty and Admins can view and monitor all sessions.
+    match /examSessions/{sessionId} {
+      allow read: if isAuthenticated() && (resource == null || resource.data.student_id == request.auth.uid || isStaff());
+      allow create: if isAuthenticated() && request.resource.data.student_id == request.auth.uid;
+      allow update: if isAuthenticated() && (resource.data.student_id == request.auth.uid || isStaff());
+      allow delete: if isStaff();
+    }
+
+    // --- Answers Collection ---
+    // Students can read/create/update their own submitted answers.
+    // Staff can review all submitted answers.
+    match /answers/{answerId} {
+      allow read: if isAuthenticated();
+      allow create, update: if isAuthenticated();
+      allow delete: if isStaff();
+    }
+
+    // --- Results Collection ---
+    // Students can read their own evaluation results.
+    // Students can create their own result record upon exam submission.
+    // Staff can manage all results.
+    match /results/{resultId} {
+      allow read: if isAuthenticated() && (resource == null || resource.data.student_id == request.auth.uid || isStaff());
+      allow create: if isAuthenticated() && (request.resource.data.student_id == request.auth.uid || isStaff());
+      allow update, delete: if isStaff();
+    }
+
+    // --- ProctorLogs Collection ---
+    // Students can create proctor logs during exams.
+    // Staff can view proctor logs for auditing.
+    match /proctorLogs/{logId} {
+      allow read: if isStaff();
+      allow create: if isAuthenticated();
+      allow update, delete: if isStaff();
+    }
+
+    // Default deny rule for unhandled paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

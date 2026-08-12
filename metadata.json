@@ -1,0 +1,6 @@
+{
+  "name": "AI-Proctored Online Examination Platform",
+  "description": "An AI-proctored online examination platform featuring robust role-based access control, secure student registration, and pre-built architecture for automated proctoring and performance evaluation.",
+  "requestFramePermissions": ["camera", "microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
